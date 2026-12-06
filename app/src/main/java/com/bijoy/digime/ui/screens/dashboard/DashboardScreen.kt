@@ -113,8 +113,9 @@ import com.bijoy.digime.domain.model.ModelStatus
 import com.bijoy.digime.domain.model.PermissionReadiness
 import com.bijoy.digime.domain.model.ReplyStatus
 import com.bijoy.digime.domain.model.ThemeMode
+import com.bijoy.digime.platform.DistributionSupport
 import com.bijoy.digime.ui.components.DigiMeLogo
-import com.bijoy.digime.ui.screens.rules.RulesViewModel
+import com.bijoy.digime.ui.components.NotificationAccessDisclosureDialog
 import com.bijoy.digime.ui.theme.DigiMeTheme
 import kotlinx.coroutines.launch
 import java.text.DateFormat
@@ -132,6 +133,7 @@ fun DashboardScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
+    var showNotificationDisclosure by remember { mutableStateOf(false) }
 
     val smsPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -158,19 +160,31 @@ fun DashboardScreen(
         }
     }
 
+    if (showNotificationDisclosure) {
+        NotificationAccessDisclosureDialog(
+            onConfirm = {
+                showNotificationDisclosure = false
+                openNotificationListenerSettings(context)
+            },
+            onDismiss = { showNotificationDisclosure = false }
+        )
+    }
+
     DashboardContent(
         uiState = uiState,
         snackbarHostState = snackbarHostState,
         onToggleMaster = viewModel::setMasterEnabled,
         onOpenModelSandbox = onOpenModelSandbox,
-        onOpenNotificationAccess = { openNotificationListenerSettings(context) },
+        onOpenNotificationAccess = { showNotificationDisclosure = true },
         onRequestPostNotifications = {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 postNotificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
         },
         onRequestSmsPermissions = {
-            smsPermissionLauncher.launch(RulesViewModel.SMS_PERMISSIONS)
+            if (DistributionSupport.smsPermissions.isNotEmpty()) {
+                smsPermissionLauncher.launch(DistributionSupport.smsPermissions)
+            }
         },
         onOpenOverlaySettings = { openOverlaySettings(context) },
         onOpenAccessibilitySettings = { openAccessibilitySettings(context) },
@@ -741,7 +755,7 @@ private fun PermissionsBentoCard(
     val amberDot = if (isDark) Color(0xFFFFCF6E) else Color(0xFFB26A00)
 
     val (dotColor, headline, summary) = when {
-        allGranted -> Triple(greenDot, "All 5 Ready", "Full access enabled")
+        allGranted -> Triple(greenDot, "All ${readiness.totalCount} Ready", "Full access enabled")
         readiness.isCoreReady -> Triple(
             greenDot,
             "${readiness.grantedCount} of ${readiness.totalCount} Ready",
@@ -845,48 +859,62 @@ private fun PermissionChecklistCard(
     onOpenAccessibilitySettings: () -> Unit
 ) {
     val spacing = DigiMeTheme.spacing
-    val items = listOf(
-        PermissionItemSpec(
-            title = "Notification Access",
-            subtitle = "Required to read incoming chats & send replies",
-            icon = Icons.Rounded.NotificationsActive,
-            granted = readiness.notificationListenerEnabled,
-            required = true,
-            onAction = onOpenNotificationAccess
-        ),
-        PermissionItemSpec(
-            title = "Post Notifications",
-            subtitle = "Shows AI generation status & safety alerts",
-            icon = Icons.Rounded.NotificationsNone,
-            granted = readiness.postNotificationsGranted,
-            required = true,
-            onAction = onRequestPostNotifications
-        ),
-        PermissionItemSpec(
-            title = "SMS Access",
-            subtitle = "Optional — offline SMS auto-replies",
-            icon = Icons.Rounded.Sms,
-            granted = readiness.smsPermissionsGranted,
-            required = false,
-            onAction = onRequestSmsPermissions
-        ),
-        PermissionItemSpec(
-            title = "Display Overlay",
-            subtitle = "Optional — floating reply chips inside chat apps",
-            icon = Icons.Rounded.Layers,
-            granted = readiness.overlayGranted,
-            required = false,
-            onAction = onOpenOverlaySettings
-        ),
-        PermissionItemSpec(
-            title = "Accessibility Service",
-            subtitle = "Optional — smart context for overlay chips",
-            icon = Icons.Rounded.AccessibilityNew,
-            granted = readiness.accessibilityEnabled,
-            required = false,
-            onAction = onOpenAccessibilitySettings
+    val items = buildList {
+        add(
+            PermissionItemSpec(
+                title = "Notification Access",
+                subtitle = "Required to read incoming chats & send replies",
+                icon = Icons.Rounded.NotificationsActive,
+                granted = readiness.notificationListenerEnabled,
+                required = true,
+                onAction = onOpenNotificationAccess
+            )
         )
-    )
+        add(
+            PermissionItemSpec(
+                title = "Post Notifications",
+                subtitle = "Shows AI generation status & safety alerts",
+                icon = Icons.Rounded.NotificationsNone,
+                granted = readiness.postNotificationsGranted,
+                required = true,
+                onAction = onRequestPostNotifications
+            )
+        )
+        if (readiness.supportsDirectSms) {
+            add(
+                PermissionItemSpec(
+                    title = "SMS Access",
+                    subtitle = "Optional — offline SMS auto-replies",
+                    icon = Icons.Rounded.Sms,
+                    granted = readiness.smsPermissionsGranted,
+                    required = false,
+                    onAction = onRequestSmsPermissions
+                )
+            )
+        }
+        if (readiness.supportsAccessibilityOverlay) {
+            add(
+                PermissionItemSpec(
+                    title = "Display Overlay",
+                    subtitle = "Optional — floating reply chips inside chat apps",
+                    icon = Icons.Rounded.Layers,
+                    granted = readiness.overlayGranted,
+                    required = false,
+                    onAction = onOpenOverlaySettings
+                )
+            )
+            add(
+                PermissionItemSpec(
+                    title = "Accessibility Service",
+                    subtitle = "Optional — smart context for overlay chips",
+                    icon = Icons.Rounded.AccessibilityNew,
+                    granted = readiness.accessibilityEnabled,
+                    required = false,
+                    onAction = onOpenAccessibilitySettings
+                )
+            )
+        }
+    }
 
     Card(
         modifier = Modifier.fillMaxWidth(),

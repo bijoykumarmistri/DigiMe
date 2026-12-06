@@ -7,10 +7,11 @@ import com.bijoy.digime.ai.ModelManager
 import com.bijoy.digime.data.local.AppDatabase
 import com.bijoy.digime.data.local.PreferencesRepository
 import com.bijoy.digime.data.local.entity.AppRuleEntity
-import com.bijoy.digime.data.update.UpdateRepository
+import com.bijoy.digime.data.update.AppUpdateChecker
 import com.bijoy.digime.domain.prompt.SystemPromptBuilder
 import com.bijoy.digime.logging.AppLogger
 import com.bijoy.digime.logging.LogcatExporter
+import com.bijoy.digime.platform.DistributionSupport
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -20,7 +21,10 @@ class AppContainer(context: Context) {
     val logger: AppLogger = AppLogger.getInstance(context)
     val database: AppDatabase = AppDatabase.getInstance(context)
     val preferencesRepository: PreferencesRepository = PreferencesRepository(context)
-    val updateRepository: UpdateRepository = UpdateRepository(context = context, logger = logger)
+    val updateChecker: AppUpdateChecker = DistributionSupport.createUpdateChecker(
+        context = context,
+        logger = logger
+    )
     val promptBuilder: SystemPromptBuilder = SystemPromptBuilder()
     val llmEngine: LocalLlmEngine = LocalLlmEngine.getInstance(context, logger)
     val modelManager: ModelManager = ModelManager(

@@ -5,7 +5,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
-import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
@@ -14,7 +13,7 @@ import androidx.lifecycle.viewModelScope
 import com.bijoy.digime.AppContainer
 import com.bijoy.digime.domain.model.AppSettings
 import com.bijoy.digime.domain.model.ThemeMode
-import com.bijoy.digime.services.ChatAccessibilityService
+import com.bijoy.digime.platform.DistributionSupport
 import com.bijoy.digime.services.DigiMeNotificationListenerService
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -65,23 +64,6 @@ class SettingsViewModel(
             ComponentName(context, DigiMeNotificationListenerService::class.java).flattenToString()
         )
 
-        val accessibility = Settings.Secure.getString(
-            context.contentResolver,
-            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
-        ).orEmpty().contains(
-            ComponentName(context, ChatAccessibilityService::class.java).flattenToString()
-        )
-
-        val overlay = Settings.canDrawOverlays(context)
-
-        val sms = listOf(
-            Manifest.permission.RECEIVE_SMS,
-            Manifest.permission.READ_SMS,
-            Manifest.permission.SEND_SMS
-        ).all { perm ->
-            ContextCompat.checkSelfPermission(context, perm) == PackageManager.PERMISSION_GRANTED
-        }
-
         val postNotifications = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             ContextCompat.checkSelfPermission(
                 context,
@@ -91,16 +73,13 @@ class SettingsViewModel(
             true
         }
 
-        val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
-        val batteryExempt = powerManager?.isIgnoringBatteryOptimizations(context.packageName) == true
-
         _permissionHealth.value = PermissionHealthState(
             notificationAccess = notifAccess,
-            accessibilityService = accessibility,
-            overlayPermission = overlay,
-            smsPermissions = sms,
+            accessibilityService = DistributionSupport.isAccessibilityEnabled(context),
+            overlayPermission = DistributionSupport.isOverlayGranted(context),
+            smsPermissions = DistributionSupport.areSmsPermissionsGranted(context),
             postNotifications = postNotifications,
-            ignoreBatteryOptimizations = batteryExempt
+            ignoreBatteryOptimizations = DistributionSupport.isBatteryOptimizationIgnored(context)
         )
     }
 

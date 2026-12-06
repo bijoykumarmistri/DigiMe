@@ -6,14 +6,13 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
-import android.os.PowerManager
 import android.os.Process
 import android.provider.Settings
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.bijoy.digime.AppContainer
 import com.bijoy.digime.BuildConfig
-import com.bijoy.digime.services.ChatAccessibilityService
+import com.bijoy.digime.platform.DistributionSupport
 import com.bijoy.digime.services.DigiMeNotificationListenerService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -124,23 +123,6 @@ class LogcatExporter(
             ComponentName(appContext, DigiMeNotificationListenerService::class.java).flattenToString()
         )
 
-        val accessibility = Settings.Secure.getString(
-            appContext.contentResolver,
-            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
-        ).orEmpty().contains(
-            ComponentName(appContext, ChatAccessibilityService::class.java).flattenToString()
-        )
-
-        val overlay = Settings.canDrawOverlays(appContext)
-
-        val smsGranted = listOf(
-            Manifest.permission.RECEIVE_SMS,
-            Manifest.permission.READ_SMS,
-            Manifest.permission.SEND_SMS
-        ).all {
-            ContextCompat.checkSelfPermission(appContext, it) == PackageManager.PERMISSION_GRANTED
-        }
-
         val postNotif = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             ContextCompat.checkSelfPermission(
                 appContext,
@@ -150,16 +132,15 @@ class LogcatExporter(
             true
         }
 
-        val powerManager = appContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
-        val ignoringBatteryOpt = powerManager?.isIgnoringBatteryOptimizations(appContext.packageName) == true
+        val optionalLines = DistributionSupport.buildOptionalPermissionSummary(appContext)
 
         return buildString {
             appendLine("Notification Access: ${if (notifListener) "GRANTED" else "MISSING"}")
-            appendLine("Accessibility Service: ${if (accessibility) "GRANTED" else "MISSING"}")
-            appendLine("Overlay Permission: ${if (overlay) "GRANTED" else "MISSING"}")
-            appendLine("SMS Permissions: ${if (smsGranted) "GRANTED" else "MISSING"}")
-            appendLine("Post Notifications: ${if (postNotif) "GRANTED" else "MISSING"}")
-            append("Ignore Battery Optimizations: ${if (ignoringBatteryOpt) "GRANTED" else "MISSING"}")
+            append("Post Notifications: ${if (postNotif) "GRANTED" else "MISSING"}")
+            optionalLines.forEach { line ->
+                appendLine()
+                append(line)
+            }
         }
     }
 

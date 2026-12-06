@@ -110,18 +110,25 @@ data class PermissionReadiness(
     val postNotificationsGranted: Boolean = false,
     val smsPermissionsGranted: Boolean = false,
     val overlayGranted: Boolean = false,
-    val accessibilityEnabled: Boolean = false
+    val accessibilityEnabled: Boolean = false,
+    val supportsDirectSms: Boolean = false,
+    val supportsAccessibilityOverlay: Boolean = false
 ) {
     val grantedCount: Int
-        get() = listOf(
-            notificationListenerEnabled,
-            postNotificationsGranted,
-            smsPermissionsGranted,
-            overlayGranted,
-            accessibilityEnabled
-        ).count { it }
+        get() = buildList {
+            add(notificationListenerEnabled)
+            add(postNotificationsGranted)
+            if (supportsDirectSms) add(smsPermissionsGranted)
+            if (supportsAccessibilityOverlay) {
+                add(overlayGranted)
+                add(accessibilityEnabled)
+            }
+        }.count { it }
 
-    val totalCount: Int = 5
+    val totalCount: Int
+        get() = 2 +
+            (if (supportsDirectSms) 1 else 0) +
+            (if (supportsAccessibilityOverlay) 2 else 0)
 
     val isCoreReady: Boolean
         get() = notificationListenerEnabled && postNotificationsGranted

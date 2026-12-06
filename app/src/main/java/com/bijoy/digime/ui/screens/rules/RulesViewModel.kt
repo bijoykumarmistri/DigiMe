@@ -1,12 +1,7 @@
 package com.bijoy.digime.ui.screens.rules
 
-import android.Manifest
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.provider.Settings
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -16,7 +11,7 @@ import com.bijoy.digime.data.local.entity.ContactRuleEntity
 import com.bijoy.digime.domain.model.AppSettings
 import com.bijoy.digime.domain.model.ContactFilterMode
 import com.bijoy.digime.domain.model.ContactListType
-import com.bijoy.digime.services.ChatAccessibilityService
+import com.bijoy.digime.platform.DistributionSupport
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -79,25 +74,10 @@ class RulesViewModel(
     }
 
     fun refreshPermissions(context: Context) {
-        val smsGranted = SMS_PERMISSIONS.all { perm ->
-            ContextCompat.checkSelfPermission(context, perm) == PackageManager.PERMISSION_GRANTED
-        }
-        val overlayGranted = Settings.canDrawOverlays(context)
-
-        val enabledAccessibility = Settings.Secure.getString(
-            context.contentResolver,
-            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
-        ).orEmpty()
-        val accessibilityComponent = ComponentName(
-            context,
-            ChatAccessibilityService::class.java
-        ).flattenToString()
-        val accessibilityEnabled = enabledAccessibility.contains(accessibilityComponent)
-
         _permissions.value = RulesPermissionState(
-            smsPermissionsGranted = smsGranted,
-            accessibilityEnabled = accessibilityEnabled,
-            overlayGranted = overlayGranted
+            smsPermissionsGranted = DistributionSupport.areSmsPermissionsGranted(context),
+            accessibilityEnabled = DistributionSupport.isAccessibilityEnabled(context),
+            overlayGranted = DistributionSupport.isOverlayGranted(context)
         )
     }
 
@@ -236,13 +216,5 @@ class RulesViewModel(
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             return RulesViewModel(appContainer) as T
         }
-    }
-
-    companion object {
-        val SMS_PERMISSIONS = arrayOf(
-            Manifest.permission.RECEIVE_SMS,
-            Manifest.permission.READ_SMS,
-            Manifest.permission.SEND_SMS
-        )
     }
 }

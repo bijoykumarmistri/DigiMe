@@ -1,7 +1,6 @@
 package com.bijoy.digime.ui.screens.settings
 
 import android.Manifest
-import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -95,7 +94,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bijoy.digime.domain.model.AppSettings
 import com.bijoy.digime.domain.model.ThemeMode
-import com.bijoy.digime.ui.screens.rules.RulesViewModel
 import com.bijoy.digime.ui.theme.DigiMeTheme
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -120,6 +118,7 @@ fun SettingsScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    var showNotificationDisclosure by remember { mutableStateOf(false) }
 
     val smsPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -146,16 +145,26 @@ fun SettingsScreen(
         }
     }
 
+    if (showNotificationDisclosure) {
+        com.bijoy.digime.ui.components.NotificationAccessDisclosureDialog(
+            onConfirm = {
+                showNotificationDisclosure = false
+                openNotificationListenerSettings(context)
+            },
+            onDismiss = { showNotificationDisclosure = false }
+        )
+    }
+
     SettingsContent(
         uiState = uiState,
-        onOpenNotificationSettings = { openNotificationListenerSettings(context) },
+        onOpenNotificationSettings = { showNotificationDisclosure = true },
         onOpenAccessibilitySettings = { openAccessibilitySettings(context) },
         onOpenOverlaySettings = { openOverlaySettings(context) },
         onFixSmsPermissions = { granted ->
             if (granted) {
                 openAppDetailsSettings(context)
-            } else {
-                smsPermissionLauncher.launch(RulesViewModel.SMS_PERMISSIONS)
+            } else if (com.bijoy.digime.platform.DistributionSupport.smsPermissions.isNotEmpty()) {
+                smsPermissionLauncher.launch(com.bijoy.digime.platform.DistributionSupport.smsPermissions)
             }
         },
         onFixPostNotifications = { granted ->
@@ -165,7 +174,9 @@ fun SettingsScreen(
                 openAppNotificationSettings(context)
             }
         },
-        onOpenBatteryOptimizationSettings = { openBatteryOptimizationSettings(context) },
+        onOpenBatteryOptimizationSettings = {
+            com.bijoy.digime.platform.DistributionSupport.openBatteryOptimizationSettings(context)
+        },
         onNavigateToModelSandbox = onNavigateToModelSandbox,
         onUseGpuChange = viewModel::setUseGpuBackend,
         onIdleTimeoutChange = viewModel::setIdleTimeoutMinutes,
@@ -210,56 +221,74 @@ private fun SettingsContent(
     var showAllPermissions by rememberSaveable { mutableStateOf(false) }
 
     val permissions = remember(health) {
-        listOf(
-            PermissionEntry(
-                key = "notif_access",
-                title = "Notification Access",
-                subtitle = "Read incoming messages for auto-replies",
-                icon = Icons.Rounded.NotificationsActive,
-                granted = health.notificationAccess,
-                onClick = onOpenNotificationSettings
-            ),
-            PermissionEntry(
-                key = "accessibility",
-                title = "Accessibility Service",
-                subtitle = "Power in-chat keyboard reply suggestions",
-                icon = Icons.Rounded.AccessibilityNew,
-                granted = health.accessibilityService,
-                onClick = onOpenAccessibilitySettings
-            ),
-            PermissionEntry(
-                key = "overlay",
-                title = "Display Over Apps",
-                subtitle = "Show floating reply bar above your keyboard",
-                icon = Icons.Rounded.Layers,
-                granted = health.overlayPermission,
-                onClick = onOpenOverlaySettings
-            ),
-            PermissionEntry(
-                key = "sms",
-                title = "SMS Permissions",
-                subtitle = "Receive & send 100% offline SMS replies",
-                icon = Icons.Rounded.Sms,
-                granted = health.smsPermissions,
-                onClick = { onFixSmsPermissions(health.smsPermissions) }
-            ),
-            PermissionEntry(
-                key = "post_notif",
-                title = "Post Notifications",
-                subtitle = "Show subtle status while generating replies",
-                icon = Icons.Rounded.NotificationsNone,
-                granted = health.postNotifications,
-                onClick = { onFixPostNotifications(health.postNotifications) }
-            ),
-            PermissionEntry(
-                key = "battery",
-                title = "Unrestricted Battery",
-                subtitle = "Keep background listeners reliable when screen is off",
-                icon = Icons.Rounded.BatteryChargingFull,
-                granted = health.ignoreBatteryOptimizations,
-                onClick = onOpenBatteryOptimizationSettings
+        buildList {
+            add(
+                PermissionEntry(
+                    key = "notif_access",
+                    title = "Notification Access",
+                    subtitle = "Read incoming messages for auto-replies",
+                    icon = Icons.Rounded.NotificationsActive,
+                    granted = health.notificationAccess,
+                    onClick = onOpenNotificationSettings
+                )
             )
-        )
+            add(
+                PermissionEntry(
+                    key = "post_notif",
+                    title = "Post Notifications",
+                    subtitle = "Show subtle status while generating replies",
+                    icon = Icons.Rounded.NotificationsNone,
+                    granted = health.postNotifications,
+                    onClick = { onFixPostNotifications(health.postNotifications) }
+                )
+            )
+            if (com.bijoy.digime.platform.DistributionSupport.supportsAccessibilityOverlay) {
+                add(
+                    PermissionEntry(
+                        key = "accessibility",
+                        title = "Accessibility Service",
+                        subtitle = "Power in-chat keyboard reply suggestions",
+                        icon = Icons.Rounded.AccessibilityNew,
+                        granted = health.accessibilityService,
+                        onClick = onOpenAccessibilitySettings
+                    )
+                )
+                add(
+                    PermissionEntry(
+                        key = "overlay",
+                        title = "Display Over Apps",
+                        subtitle = "Show floating reply bar above your keyboard",
+                        icon = Icons.Rounded.Layers,
+                        granted = health.overlayPermission,
+                        onClick = onOpenOverlaySettings
+                    )
+                )
+            }
+            if (com.bijoy.digime.platform.DistributionSupport.supportsDirectSms) {
+                add(
+                    PermissionEntry(
+                        key = "sms",
+                        title = "SMS Permissions",
+                        subtitle = "Receive & send 100% offline SMS replies",
+                        icon = Icons.Rounded.Sms,
+                        granted = health.smsPermissions,
+                        onClick = { onFixSmsPermissions(health.smsPermissions) }
+                    )
+                )
+            }
+            if (com.bijoy.digime.platform.DistributionSupport.supportsBatteryExemption) {
+                add(
+                    PermissionEntry(
+                        key = "battery",
+                        title = "Unrestricted Battery",
+                        subtitle = "Keep background listeners reliable when screen is off",
+                        icon = Icons.Rounded.BatteryChargingFull,
+                        granted = health.ignoreBatteryOptimizations,
+                        onClick = onOpenBatteryOptimizationSettings
+                    )
+                )
+            }
+        }
     }
 
     val grantedCount = remember(permissions) { permissions.count { it.granted } }
@@ -1212,21 +1241,27 @@ private fun DiagnosticsAndAboutCard(
                 onClick = onNavigateToLogs
             )
 
-            NavigationActionRow(
-                icon = Icons.Rounded.SystemUpdate,
-                iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                title = "Check for Updates",
-                subtitle = "Check GitHub for latest release & APK downloads",
-                onClick = onNavigateToAbout
-            )
+            if (com.bijoy.digime.platform.DistributionSupport.supportsSelfUpdater) {
+                NavigationActionRow(
+                    icon = Icons.Rounded.SystemUpdate,
+                    iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    title = "Check for Updates",
+                    subtitle = "Check GitHub for latest release & APK downloads",
+                    onClick = onNavigateToAbout
+                )
+            }
 
             NavigationActionRow(
                 icon = Icons.Rounded.Info,
                 iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
                 iconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 title = "About DigiMe",
-                subtitle = "Developer info, version & support via UPI",
+                subtitle = if (com.bijoy.digime.platform.DistributionSupport.supportsUpiDonation) {
+                    "Developer info, version & support via UPI"
+                } else {
+                    "Developer info, privacy & app version"
+                },
                 onClick = onNavigateToAbout
             )
         }
@@ -1343,25 +1378,6 @@ private fun openAppNotificationSettings(context: Context) {
                 .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         )
-    }
-}
-
-@SuppressLint("BatteryLife")
-private fun openBatteryOptimizationSettings(context: Context) {
-    val directIntent = Intent(
-        Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-        "package:${context.packageName}".toUri()
-    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-
-    runCatching {
-        context.startActivity(directIntent)
-    }.onFailure {
-        runCatching {
-            context.startActivity(
-                Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            )
-        }
     }
 }
 

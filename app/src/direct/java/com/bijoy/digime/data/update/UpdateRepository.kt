@@ -10,30 +10,13 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
 
-sealed interface UpdateCheckResult {
-    data object Idle : UpdateCheckResult
-    data object Checking : UpdateCheckResult
-    data class UpToDate(val currentVersion: String) : UpdateCheckResult
-    data class UpdateAvailable(
-        val latestVersion: String,
-        val currentVersion: String,
-        val releaseName: String,
-        val releaseNotes: String,
-        val htmlUrl: String,
-        val downloadUrl: String?,
-        val publishedAt: String,
-        val apkSizeFormatted: String?
-    ) : UpdateCheckResult
-    data class Error(val message: String) : UpdateCheckResult
-}
-
 class UpdateRepository(
     private val context: Context,
     private val logger: AppLogger,
     private val repoOwnerRepo: String = "bijoykumarmistri/DigiMe"
-) {
+) : AppUpdateChecker {
 
-    suspend fun checkForUpdates(): UpdateCheckResult = withContext(Dispatchers.IO) {
+    override suspend fun checkForUpdates(): UpdateCheckResult = withContext(Dispatchers.IO) {
         val currentVersion = BuildConfig.VERSION_NAME
         try {
             logger.info("UpdateRepository", "Checking for updates from repo: $repoOwnerRepo")

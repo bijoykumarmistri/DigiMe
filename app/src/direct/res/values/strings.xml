@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accessibility_service_label">DigiMe Reply Assistant</string>
+    <string name="accessibility_service_description">Assists DigiMe with reading and drafting replies on supported messaging apps when explicitly enabled by the user.</string>
+</resources>

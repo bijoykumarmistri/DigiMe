@@ -2,6 +2,4 @@
 <resources>
     <string name="app_name">DigiMe</string>
     <string name="notification_listener_label">DigiMe Message Listener</string>
-    <string name="accessibility_service_label">DigiMe Reply Assistant</string>
-    <string name="accessibility_service_description">Assists DigiMe with reading and drafting replies on supported messaging apps when explicitly enabled by the user.</string>
 </resources>

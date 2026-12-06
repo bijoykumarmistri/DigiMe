@@ -98,6 +98,7 @@ import com.bijoy.digime.domain.model.AppSettings
 import com.bijoy.digime.domain.model.ContactFilterMode
 import com.bijoy.digime.domain.model.ContactListType
 import com.bijoy.digime.domain.model.ThemeMode
+import com.bijoy.digime.platform.DistributionSupport
 import com.bijoy.digime.ui.theme.DigiMeTheme
 import kotlinx.coroutines.launch
 
@@ -170,11 +171,15 @@ fun RulesScreen(
         onOpenAccessibilitySettings = { openAccessibilitySettings(context) },
         onOpenOverlaySettings = { openOverlaySettings(context) },
         onRequestSmsPermissions = {
-            smsPermissionLauncher.launch(RulesViewModel.SMS_PERMISSIONS)
+            if (DistributionSupport.smsPermissions.isNotEmpty()) {
+                smsPermissionLauncher.launch(DistributionSupport.smsPermissions)
+            }
         },
         onSmsAutoReplyChange = { enabled ->
-            if (enabled && !uiState.permissions.smsPermissionsGranted) {
-                smsPermissionLauncher.launch(RulesViewModel.SMS_PERMISSIONS)
+            if (enabled && !uiState.permissions.smsPermissionsGranted &&
+                DistributionSupport.smsPermissions.isNotEmpty()
+            ) {
+                smsPermissionLauncher.launch(DistributionSupport.smsPermissions)
             }
             viewModel.setSmsAutoReplyEnabled(enabled)
         },
@@ -279,16 +284,24 @@ private fun RulesContent(
                     onSelectTab = { selectedTab = it }
                 )
 
+                val visibleTabs = remember {
+                    RulesTab.entries.filter {
+                        it != RulesTab.CHANNELS ||
+                            DistributionSupport.supportsDirectSms ||
+                            DistributionSupport.supportsAccessibilityOverlay
+                    }
+                }
+
                 SingleChoiceSegmentedButtonRow(
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    RulesTab.entries.forEachIndexed { index, tab ->
+                    visibleTabs.forEachIndexed { index, tab ->
                         SegmentedButton(
                             selected = selectedTab == tab,
                             onClick = { selectedTab = tab },
                             shape = SegmentedButtonDefaults.itemShape(
                                 index = index,
-                                count = RulesTab.entries.size
+                                count = visibleTabs.size
                             ),
                             icon = {
                                 Icon(
@@ -390,9 +403,11 @@ private fun RulesOverviewBanner(
     onSelectTab: (RulesTab) -> Unit
 ) {
     val spacing = DigiMeTheme.spacing
+    val supportsExtraChannels = DistributionSupport.supportsDirectSms ||
+        DistributionSupport.supportsAccessibilityOverlay
     val activeChannels = listOfNotNull(
-        if (suggestionsEnabled) "Chips" else null,
-        if (smsEnabled) "SMS" else null
+        if (DistributionSupport.supportsAccessibilityOverlay && suggestionsEnabled) "Chips" else null,
+        if (DistributionSupport.supportsDirectSms && smsEnabled) "SMS" else null
     ).joinToString(" + ").ifBlank { "Notifications" }
 
     Surface(
@@ -414,10 +429,10 @@ private fun RulesOverviewBanner(
                 modifier = Modifier.weight(1f)
             )
             OverviewMetricPill(
-                label = "Channels",
+                label = if (supportsExtraChannels) "Channels" else "Mode",
                 value = activeChannels,
-                highlighted = smsEnabled || suggestionsEnabled,
-                onClick = { onSelectTab(RulesTab.CHANNELS) },
+                highlighted = !supportsExtraChannels || smsEnabled || suggestionsEnabled,
+                onClick = { onSelectTab(if (supportsExtraChannels) RulesTab.CHANNELS else RulesTab.APPS) },
                 modifier = Modifier.weight(1f)
             )
             OverviewMetricPill(
@@ -672,31 +687,35 @@ private fun ChannelsTabContent(
         ),
         verticalArrangement = Arrangement.spacedBy(spacing.medium)
     ) {
-        item(key = "in_chat_suggestions_card") {
-            InChatSuggestionsCard(
-                enabled = uiState.settings.inChatSuggestionsEnabled,
-                autoSuggestOnOpen = uiState.settings.autoSuggestOnOpen,
-                accessibilityEnabled = uiState.permissions.accessibilityEnabled,
-                overlayGranted = uiState.permissions.overlayGranted,
-                onEnabledChange = onInChatSuggestionsChange,
-                onAutoSuggestChange = onAutoSuggestOnOpenChange,
-                onOpenAccessibilitySettings = onOpenAccessibilitySettings,
-                onOpenOverlaySettings = onOpenOverlaySettings
-            )
+        if (DistributionSupport.supportsAccessibilityOverlay) {
+            item(key = "in_chat_suggestions_card") {
+                InChatSuggestionsCard(
+                    enabled = uiState.settings.inChatSuggestionsEnabled,
+                    autoSuggestOnOpen = uiState.settings.autoSuggestOnOpen,
+                    accessibilityEnabled = uiState.permissions.accessibilityEnabled,
+                    overlayGranted = uiState.permissions.overlayGranted,
+                    onEnabledChange = onInChatSuggestionsChange,
+                    onAutoSuggestChange = onAutoSuggestOnOpenChange,
+                    onOpenAccessibilitySettings = onOpenAccessibilitySettings,
+                    onOpenOverlaySettings = onOpenOverlaySettings
+                )
+            }
         }
 
-        item(key = "offline_sms_card") {
-            OfflineSmsCard(
-                smsEnabled = uiState.settings.smsAutoReplyEnabled,
-                otpSpamFilterEnabled = uiState.settings.smsOtpSpamFilterEnabled,
-                dailyCap = uiState.settings.dailySmsCap,
-                sentToday = uiState.settings.smsSentTodayCount,
-                permissionsGranted = uiState.permissions.smsPermissionsGranted,
-                onRequestPermissions = onRequestSmsPermissions,
-                onSmsEnabledChange = onSmsAutoReplyChange,
-                onOtpSpamFilterChange = onOtpSpamFilterChange,
-                onDailyCapChange = onDailySmsCapChange
-            )
+        if (DistributionSupport.supportsDirectSms) {
+            item(key = "offline_sms_card") {
+                OfflineSmsCard(
+                    smsEnabled = uiState.settings.smsAutoReplyEnabled,
+                    otpSpamFilterEnabled = uiState.settings.smsOtpSpamFilterEnabled,
+                    dailyCap = uiState.settings.dailySmsCap,
+                    sentToday = uiState.settings.smsSentTodayCount,
+                    permissionsGranted = uiState.permissions.smsPermissionsGranted,
+                    onRequestPermissions = onRequestSmsPermissions,
+                    onSmsEnabledChange = onSmsAutoReplyChange,
+                    onOtpSpamFilterChange = onOtpSpamFilterChange,
+                    onDailyCapChange = onDailySmsCapChange
+                )
+            }
         }
     }
 }

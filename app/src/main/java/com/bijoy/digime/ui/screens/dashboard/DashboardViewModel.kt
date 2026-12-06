@@ -14,7 +14,7 @@ import com.bijoy.digime.AppContainer
 import com.bijoy.digime.data.local.entity.ReplyLogEntity
 import com.bijoy.digime.domain.model.ModelStatus
 import com.bijoy.digime.domain.model.PermissionReadiness
-import com.bijoy.digime.services.ChatAccessibilityService
+import com.bijoy.digime.platform.DistributionSupport
 import com.bijoy.digime.services.DigiMeNotificationListenerService
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -101,16 +101,6 @@ class DashboardViewModel(
             true
         }
 
-        val smsGranted = listOf(
-            Manifest.permission.RECEIVE_SMS,
-            Manifest.permission.READ_SMS,
-            Manifest.permission.SEND_SMS
-        ).all { perm ->
-            ContextCompat.checkSelfPermission(context, perm) == PackageManager.PERMISSION_GRANTED
-        }
-
-        val overlayGranted = Settings.canDrawOverlays(context)
-
         val enabledNotifListeners = Settings.Secure.getString(
             context.contentResolver,
             "enabled_notification_listeners"
@@ -121,22 +111,14 @@ class DashboardViewModel(
         ).flattenToString()
         val notificationListenerEnabled = enabledNotifListeners.contains(notifComponent)
 
-        val enabledAccessibility = Settings.Secure.getString(
-            context.contentResolver,
-            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
-        ).orEmpty()
-        val accessibilityComponent = ComponentName(
-            context,
-            ChatAccessibilityService::class.java
-        ).flattenToString()
-        val accessibilityEnabled = enabledAccessibility.contains(accessibilityComponent)
-
         _permissions.value = PermissionReadiness(
             notificationListenerEnabled = notificationListenerEnabled,
             postNotificationsGranted = postNotificationsGranted,
-            smsPermissionsGranted = smsGranted,
-            overlayGranted = overlayGranted,
-            accessibilityEnabled = accessibilityEnabled
+            smsPermissionsGranted = DistributionSupport.areSmsPermissionsGranted(context),
+            overlayGranted = DistributionSupport.isOverlayGranted(context),
+            accessibilityEnabled = DistributionSupport.isAccessibilityEnabled(context),
+            supportsDirectSms = DistributionSupport.supportsDirectSms,
+            supportsAccessibilityOverlay = DistributionSupport.supportsAccessibilityOverlay
         )
     }
 
